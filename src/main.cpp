@@ -1,10 +1,18 @@
-#include "Client.hpp"
+#include "../include/Client.h"
 #include <iostream>
 #include <vector>
-#include <algorithm>
 #include <unistd.h>
+#include <thread>
+#include <chrono>
 
-int main() {
+void pingClient(Client* client) {
+    std::string pingMsg = "PING\n";
+    std::vector<char> pingData(pingMsg.begin(), pingMsg.end());
+    client->queueData(pingData); // You need a way to queue/send data (depends on your Client class)
+    std::cout << "[*] Ping sent to client FD: " << client->getFd() << std::endl;
+}
+
+ int main() {
     char peer1_0[] = { /* Packet 146 */
         0x7a, 0x00, 0x78, 0x7b, 0x22, 0x64, 0x65, 0x73,
         0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e,
@@ -28,6 +36,9 @@ int main() {
     std::vector<char> data = {'H', 'e', 'l', 'l', 'o', '\n'};
     clients.push_back(new Client(fakeFd, data));
 
+    auto lastPing = std::chrono::steady_clock::now();
+    const auto pingInterval = std::chrono::seconds(5);
+
     while (true) {
         for (auto it = clients.begin(); it != clients.end();) {
             Client* c = *it;
@@ -39,6 +50,17 @@ int main() {
                 ++it;
             }
         }
+
+        // check ping interval
+        auto now = std::chrono::steady_clock::now();
+        if (now - lastPing >= pingInterval) {
+            for (auto* c : clients) {
+                pingClient(c);
+            }
+            lastPing = now;
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(100)); // avoid busy loop
     }
 
     for (auto* c : clients) delete c;
